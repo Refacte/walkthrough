@@ -44,7 +44,7 @@ button{font:inherit;background:#12383a;color:white;padding:9px 18px;border:0;bor
  try{
   const raw=Uint8Array.from(code.match(/../g),s=>parseInt(s,16));
   const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
-  const res=await fetch('./scene.bin?v=4',{credentials:'omit',referrerPolicy:'no-referrer'});
+  const res=await fetch('./scene.bin?v=5',{credentials:'omit',referrerPolicy:'no-referrer'});
   if(!res.ok||!res.body)throw Error('Download failed');
   const total=Number(res.headers.get('Content-Length'));
   if(total>0)meter.max=total;
