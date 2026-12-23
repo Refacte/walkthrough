@@ -19,7 +19,6 @@ h1{font:normal clamp(30px,6vw,39px)/1.2 Georgia,serif;letter-spacing:-.025em;mar
 p{color:#435b58;font-size:15px}
 progress{display:block;width:100%;height:6px;accent-color:#32665e}
 [hidden]{display:none}
-iframe{position:fixed;inset:0;border:0;width:100%;height:100%;background:#f7f6f1}
 button{font:inherit;background:#12383a;color:white;padding:9px 18px;border:0;border-radius:8px;cursor:pointer}
 </style>
 </head>
@@ -39,6 +38,7 @@ button{font:inherit;background:#12383a;color:white;padding:9px 18px;border:0;bor
  const explain=(title,body,retry=false)=>{heading.textContent=title;info.textContent=body;meter.hidden=true;one('button').hidden=!retry};
  const incomplete=()=>explain('Open the full link','Copy the complete link your friend sent you, including the # and all the characters after it. Then paste it into your browser.');
  const code=location.hash.slice(1);
+ addEventListener('hashchange',()=>location.reload(),{once:true});
  if(!/^[0-9a-f]{32}$/i.test(code))return incomplete();
  if(!window.crypto?.subtle||!window.DecompressionStream)return explain('Open in a recent browser','Please open the full link in an updated version of Chrome, Safari, Firefox or Edge.');
  try{
@@ -61,20 +61,17 @@ button{font:inherit;background:#12383a;color:white;padding:9px 18px;border:0;bor
   chunks.length=0;
   let zipped;
   try{zipped=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},key,bytes.subarray(12))}catch{return incomplete()}
-  const html=await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-  const frame=document.createElement('iframe');
-  frame.title='Interactive 3D walkthrough';
-  frame.allow='fullscreen';
-  frame.style.visibility='hidden';
-  const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
-  frame.onload=()=>{
-    one('main').hidden=true;
-    frame.style.visibility='visible';
-    document.title=frame.contentDocument?.title||'Shared walkthrough';
-    frame.contentWindow.focus();
-  };
-  frame.src=url;
-  document.body.append(frame);
+  const html=await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  document.open();
+  document.write(html.replace('<head>','<head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">'));
+  document.close();
+  // Keep the share link intact when jumping to an illustration or reference.
+  document.addEventListener('click',event=>{
+    const anchor=event.target.closest('a[href^="#"]');
+    if(!anchor)return;
+    const destination=document.getElementById(anchor.getAttribute('href').slice(1));
+    if(destination){event.preventDefault();destination.scrollIntoView()}
+  });
  }catch{explain('The tour didn’t load','Check your connection and try opening this link again.',true)}
 })();
 </script>
