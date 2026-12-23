@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f7f6f1">
+<meta name="description" content="An interactive 3D walkthrough. Open the complete shared link to explore.">
+<title>Shared walkthrough</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f6f1;color:#12383a;font:16px/1.55 system-ui,sans-serif}
+main{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px}
+section{max-width:380px;width:100%}
+svg{width:60px;margin-bottom:17px;color:#397566}
+small{display:block;text-transform:uppercase;font-size:11px;letter-spacing:.17em;font-weight:700;color:#32665e}
+h1{font:normal clamp(30px,6vw,39px)/1.2 Georgia,serif;letter-spacing:-.025em;margin:10px 0 16px}
+p{color:#435b58;font-size:15px}
+progress{display:block;width:100%;height:6px;accent-color:#32665e}
+[hidden]{display:none}
+iframe{position:fixed;inset:0;border:0;width:100%;height:100%;background:#f7f6f1}
+button{font:inherit;background:#12383a;color:white;padding:9px 18px;border:0;border-radius:8px;cursor:pointer}
+</style>
+</head>
+<body>
+<main><section aria-live="polite">
+<svg viewBox="0 0 60 48" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 45h56M7 45V4h46v41M18 45V4m24 41V4M30 45V4M7 30l9-6 9 4 10-7 8 3 10-6"/><circle cx="23" cy="15" r="2.4"/></svg>
+<small>3D walkthrough</small>
+<h1>Opening your tour…</h1>
+<progress aria-label="Download progress"></progress>
+<p id="message">The furnished rooms and lighting will load together.</p>
+<button hidden type="button" onclick="location.reload()">Try again</button>
+<noscript>Enable JavaScript to explore the walkthrough.</noscript>
+</section></main>
+<script>
+(async()=>{
+ const one=q=>document.querySelector(q), heading=one('h1'), info=one('#message'), meter=one('progress');
+ const explain=(title,body,retry=false)=>{heading.textContent=title;info.textContent=body;meter.hidden=true;one('button').hidden=!retry};
+ const incomplete=()=>explain('Open the full link','Copy the complete link your friend sent you, including the # and all the characters after it. Then paste it into your browser.');
+ const code=location.hash.slice(1);
+ if(!/^[0-9a-f]{32}$/i.test(code))return incomplete();
+ if(!window.crypto?.subtle||!window.DecompressionStream)return explain('Open in a recent browser','Please open the full link in an updated version of Chrome, Safari, Firefox or Edge.');
+ try{
+  const raw=Uint8Array.from(code.match(/../g),s=>parseInt(s,16));
+  const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
+  const res=await fetch('./scene.bin',{credentials:'omit',referrerPolicy:'no-referrer'});
+  if(!res.ok||!res.body)throw Error('Download failed');
+  const total=Number(res.headers.get('Content-Length'));
+  if(total>0)meter.max=total;
+  const stream=res.body.getReader(), chunks=[];let loaded=0;
+  for(;;){
+    const {done,value}=await stream.read();
+    if(done)break;
+    chunks.push(value);loaded+=value.length;
+    if(total>0)meter.value=loaded;
+    info.textContent=(loaded/1e6).toFixed(1)+(total>0?' of '+(total/1e6).toFixed(1):'')+' MB downloaded';
+  }
+  info.textContent='Preparing lighting, materials and room views…';
+  const bytes=new Uint8Array(await new Blob(chunks).arrayBuffer());
+  chunks.length=0;
+  let zipped;
+  try{zipped=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},key,bytes.subarray(12))}catch{return incomplete()}
+  const html=await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+  const frame=document.createElement('iframe');
+  frame.title='Interactive 3D walkthrough';
+  frame.allow='fullscreen';
+  frame.style.visibility='hidden';
+  const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+  frame.onload=()=>{
+    one('main').hidden=true;
+    frame.style.visibility='visible';
+    document.title=frame.contentDocument?.title||'Shared walkthrough';
+    frame.contentWindow.focus();
+  };
+  frame.src=url;
+  document.body.append(frame);
+ }catch{explain('The tour didn’t load','Check your connection and try opening this link again.',true)}
+})();
+</script>
+</body>
+</html>
